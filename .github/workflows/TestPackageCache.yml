@@ -15,10 +15,7 @@ jobs:
   Job1:
     runs-on: ubuntu-latest
     steps:
-      - name: GetActionsRepo
-        uses: asterisk/asterisk-ci-actions/GetActionsRepo@main
-
-      - name: PreSetup
+      - name: PreInstall
         run: |
           echo "ImageOS=${ImageOS}" >> "$GITHUB_ENV"
           echo "ImageVersion=${ImageVersion}" >> "$GITHUB_ENV"
@@ -26,28 +23,13 @@ jobs:
           cat /etc/apt/sources.list.d/ubuntu.sources
           cat /etc/apt/apt-mirrors.txt
           sudo sed -i 's#mirror+file:/etc/apt/apt-mirrors.txt#http://archive.ubuntu.com/ubuntu/#' /etc/apt/sources.list.d/ubuntu.sources
+          [ -f /usr/bin/py3compile ] && sudo rm /usr/bin/py3compile || :
  
       - name: PackageInstall
         id: package_install
-        uses: asterisk/cache-apt-pkgs-action@staging-2-dist
+        uses: awalsh128/cache-apt-pkgs-action@v2.0.2-rc.1
         with:
           packages: >-
-            python3-pygments-ansi-color
-          execute_install_scripts: true
-          version: 1.2-${{ env.ImageOS }}
-          debug: true
-
-      - name: InstallPost
-        if: false
-        env:
-          CACHE_HIT: ${{ steps.package_install.outputs.cache-hit }}
-          VERSION_LIST: ${{ steps.package_install.outputs.package-version-list }}
-          ALL_VERSION_LIST: ${{ steps.package_install.outputs.all-package-version-list }}
-        run: |
-          cat <<-EOF
-            Cache hit: ${CACHE_HIT}
-            Version list: ${VERSION_LIST}
-            All version list: ${ALL_VERSION_LIST}
             build-essential gdb binutils-dev freetds-dev
             libasound2-dev libbluetooth-dev libc-client2007e-dev
             libcap-dev libcfg-dev libcodec2-dev libcorosync-common-dev
@@ -65,25 +47,18 @@ jobs:
             python3-psycopg2 rsync
             python3-markdown python3-markdown-*
             dahdi-source libtonezone-dev libopenr2-dev libpri-dev libss7-dev
+          execute_install_scripts: true
+          version: 1.3-${{ env.ImageOS }}
+          debug: true
+
+      - name: PostInstall
+        env:
+          CACHE_HIT: ${{ steps.package_install.outputs.cache-hit }}
+          VERSION_LIST: ${{ steps.package_install.outputs.package-version-list }}
+          ALL_VERSION_LIST: ${{ steps.package_install.outputs.all-package-version-list }}
+        run: |
+          cat <<-EOF
+            Cache hit: ${CACHE_HIT}
+            Version list: ${VERSION_LIST}
+            All version list: ${ALL_VERSION_LIST}
           EOF
-
-          ASTERISK_REPO=asterisk/asterisk
-          REPO_NAME=$(basename ${ASTERISK_REPO})
-          REPO_DIR=${GITHUB_WORKSPACE}/${REPO_NAME}
-          REPO_ORG=$(dirname ${ASTERISK_REPO})
-          echo "REPO_NAME=${REPO_NAME}" >> ${GITHUB_ENV}
-          echo "REPO_DIR=${REPO_DIR}" >> ${GITHUB_ENV}
-          echo "REPO_ORG=${REPO_ORG}" >> ${GITHUB_ENV}
-          mkdir -p ${REPO_DIR}
-
-          ${SCRIPT_DIR}/checkoutRepo.sh --repo=${ASTERISK_REPO} \
-            --branch=master --is-cherry-pick=false \
-            --pr-number=0 --repo-dir=${REPO_DIR}
-
-          cd ${REPO_DIR}
-
-          sudo ${SCRIPT_DIR}/setupDatabase.sh
-          sudo ${SCRIPT_DIR}/runAlembicTests.sh
-          sudo ${SCRIPT_DIR}/teardownDatabase.sh --stop-database
-
-
